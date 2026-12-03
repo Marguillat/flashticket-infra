@@ -7,9 +7,9 @@ Chaque capture montre la sortie réelle d'une commande ou l'interface au moment 
 | Terraform modulaire | 3 | 01 à 08 | ✅ |
 | Reconstruction < 15 min | 3 | 09 à 11 | ✅ 88 s |
 | GitOps (Synced, dérive, revert) | 3 | 15 à 32 | ✅ |
-| Tableau RED et journaux | 2 | à venir | ⬜ |
-| SLO et alerte déclenchée | 3 | à venir | ⬜ |
-| Runbook et budget | 1 | à venir | ⬜ |
+| Tableau RED et journaux | 2 | 33 à 35 | ✅ |
+| SLO et alerte déclenchée | 3 | 36 à 41 | ✅ |
+| Runbook et budget | 1 | 42 (budget : à venir) | 🟡 |
 
 ---
 
@@ -141,6 +141,79 @@ On pousse une étiquette d'image qui n'existe pas (`orders-probe:td3-inexistante
 
 ---
 
+## Partie C : observabilité
+
+### Tableau Grafana RED et journaux Loki
+
+On utilise le Grafana déjà installé par kube-prometheus-stack, sans conteneur en plus. Le tableau est un fichier JSON dans le dépôt GitOps (`apps/observability/dashboards/flashticket-red.json`). Kustomize en fait une ConfigMap marquée `grafana_dashboard=1`, que le sidecar de Grafana charge tout seul. Modifier le tableau revient donc à faire un commit.
+
+| Panneau | Requête |
+|---|---|
+| Débit (R) | `sum(rate(orders_probe_requests_total[5m]))` |
+| Taux d'erreur (E) | `sum(rate(orders_probe_requests_total{result="error"}[5m])) / sum(rate(orders_probe_requests_total[5m]))` |
+| Latence p95 (D) | `histogram_quantile(0.95, sum by (le) (rate(orders_probe_request_duration_seconds_bucket[5m])))` |
+| Disponibilité 30 jours | `sum(increase(orders_probe_requests_total{result="ok"}[30d])) / sum(increase(orders_probe_requests_total[30d]))` |
+| Journaux (Loki) | `{namespace="flashticket", app="orders-probe"} \| json` |
+
+Prometheus garde ses données 30 jours sur un volume persistant de 3 Go. Sans ce volume, il perdait tout à chaque redémarrage.
+
+**33 : le tableau RED dans Grafana, avec les 4 indicateurs, les courbes et les journaux Loki**
+![33](captures/33-grafana-tableau-red.png)
+
+**34 : le tableau exporté en JSON dans le dépôt GitOps, et la `kustomization.yaml` qui en fait une ConfigMap**
+![34](captures/34-grafana-json-dans-depot-gitops.png)
+
+**35 : la ConfigMap déployée par Argo CD et chargée par le sidecar, tableau présent dans Grafana**
+![35](captures/35-grafana-configmap-chargee.png)
+
+### SLO et règle d'alerte
+
+SLO : **99,9 %** de requêtes réussies, soit un budget d'erreur de 0,1 %. La règle `orders-slo` se trouve dans `apps/observability/prometheusrule-orders-slo.yaml`, et c'est Argo CD qui la déploie. Elle contient deux enregistrements, `orders:error_ratio:rate5m` et `orders:error_ratio:rate1h`, et l'alerte `OrdersBudgetBurnFast`. Celle-ci se déclenche quand le taux d'erreur dépasse 14,4 × 0,1 % = 1,44 % à la fois sur 1 h et sur 5 min, pendant 2 min. Ses labels sont `severity: page`, `summary` et `runbook_url`.
+
+**36 : la règle dans le dépôt, déployée par Argo CD, chargée et évaluée par Prometheus (santé ok, alerte inactive)**
+![36](captures/36-slo-regle-deployee-par-argocd.png)
+
+**37 : arbre Argo CD de `observability`, avec la PrometheusRule `orders-slo` et la ConfigMap du tableau**
+![37](captures/37-slo-argocd-regle-deployee.png)
+
+### Alerte déclenchée (incident réel)
+
+À 15:22, `create-order` s'est mis à répondre **502** à chaque appel. Le DNS de LocalStack ne répondait plus lui-même pour `*.localhost.localstack.cloud` et transmettait la question au DNS public, qui renvoie `127.0.0.1`. La fonction cherchait donc SQS sur elle-même et obtenait `ECONNREFUSED 127.0.0.1:4566`.
+
+Chronologie :
+- 15:22:47 : premières erreurs 502 ;
+- 15:23:21 : alerte en `pending` ;
+- 15:30:21 : alerte en `firing` (les trous dans la collecte de Prometheus ont retardé le passage) ;
+- 15:45 : correction lancée, avec redémarrage de LocalStack, `terraform apply` (23 ressources) et nouvelle URL poussée dans Git. Le service est rétabli en 214 s ;
+- 15:55 : alerte résolue.
+
+**38 : Prometheus avec l'alerte `firing` (erreurs à 100 % sur 5 min et 33 % sur 1 h, seuil 1,44 %), et l'alerte reçue par Alertmanager avec `severity: page`, `summary` et `runbook_url`**
+![38](captures/38-alerte-declenchee-prometheus-alertmanager.png)
+
+**39 : l'alerte `OrdersBudgetBurnFast` active dans Alertmanager**
+![39](captures/39-alerte-declenchee-alertmanager-ui.png)
+
+**40 : le tableau Grafana pendant l'incident (erreurs à 100 %, disponibilité qui chute, journaux Loki en 502)**
+![40](captures/40-alerte-declenchee-grafana-incident.png)
+
+**41 : alerte résolue à 15:55. Erreurs à 0 % sur 5 min (la fenêtre de 1 h se vide plus lentement), plus aucune alerte dans Alertmanager, 6 Applications Synced et Healthy, la sonde de nouveau en 202**
+![41](captures/41-alerte-resolue-retour-normal.png)
+
+### Runbook
+
+Le runbook `runbooks/orders-slo.md` se trouve dans le dépôt GitOps, et l'annotation `runbook_url` de l'alerte pointe dessus. Il contient :
+- ce que signifie l'alerte ;
+- les **symptômes** ;
+- les **vérifications** dans l'ordre (sonde, LocalStack, fonction, `terraform plan`, cluster), avec un tableau qui associe chaque message d'erreur à sa cause ;
+- les **actions** pour chaque cause (DNS de LocalStack, dérive, URL de la sonde, `git revert`) ;
+- **qui prévenir** et à quel moment : astreinte, responsable technique, responsable produit, puis toute l'équipe pour le post-mortem ;
+- l'historique des incidents, avec celui du 2026-12-03.
+
+**42 : le runbook affiché dans Gitea, à l'adresse du `runbook_url` de l'alerte**
+![42](captures/42-runbook-orders-slo-gitea.png)
+
+---
+
 ## Problèmes rencontrés et correctifs
 
 | Problème | Cause | Correctif |
@@ -150,3 +223,5 @@ On pousse une étiquette d'image qui n'existe pas (`orders-probe:td3-inexistante
 | `ComparisonError … status.terminatingReplicas` | Argo CD 2.12 ne connaît pas ce champ de Kubernetes 1.33 et plus | Annotation `compare-options: ServerSideDiff=true` |
 | API du cluster bloquée | Docker Desktop limité à 4 Go / 4 CPU pour toute la pile | Docker passé à 6 Go / 6 CPU |
 | Degraded n'apparaissait qu'après 10 min | `progressDeadlineSeconds` vaut 600 s par défaut | Réglé à 60 s dans le Deployment |
+| Volume Prometheus non appliqué malgré « Synced » | Effet de bord de `ServerSideDiff` : l'ajout de `storage` n'était pas vu comme un écart | Synchronisation lancée à la main une fois |
+| `create-order` en 502 (incident réel, alerte déclenchée) | Le DNS de LocalStack renvoyait `127.0.0.1` pour `*.localhost.localstack.cloud` | Redémarrage de LocalStack, `terraform apply`, nouvelle URL poussée dans Git (214 s) |

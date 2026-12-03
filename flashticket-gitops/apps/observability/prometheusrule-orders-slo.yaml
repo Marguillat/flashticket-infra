@@ -1,0 +1,36 @@
+# SLO de la sonde orders : 99,9 % de requêtes réussies (budget d'erreur 0,1 %).
+# Alerte de consommation rapide du budget : le taux d'erreur dépasse 14,4 fois
+# le budget à la fois sur 1 h et sur 5 min (à ce rythme, 2 % du budget mensuel
+# part en 1 h et tout le budget en environ 2 jours).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: orders-slo
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack   # sélecteur de règles de Prometheus
+spec:
+  groups:
+    - name: orders-slo
+      rules:
+        - record: orders:error_ratio:rate5m
+          expr: |
+            sum(rate(orders_probe_requests_total{result="error"}[5m]))
+            /
+            sum(rate(orders_probe_requests_total[5m]))
+        - record: orders:error_ratio:rate1h
+          expr: |
+            sum(rate(orders_probe_requests_total{result="error"}[1h]))
+            /
+            sum(rate(orders_probe_requests_total[1h]))
+        - alert: OrdersBudgetBurnFast
+          expr: |
+            orders:error_ratio:rate1h > (14.4 * 0.001)
+            and
+            orders:error_ratio:rate5m > (14.4 * 0.001)
+          for: 2m
+          labels:
+            severity: page
+          annotations:
+            summary: "create-order : budget d'erreur consommé 14,4 fois trop vite (erreurs {{ $value | humanizePercentage }} sur 1 h)"
+            runbook_url: "http://localhost:3000/flashticket/flashticket-gitops/src/branch/main/runbooks/orders-slo.md"

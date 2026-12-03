@@ -3,12 +3,20 @@ grafana:
   adminPassword: flashticket-td3
   additionalDataSources:
     - name: Loki
+      uid: loki          # identifiant fixe : le tableau de bord le référence
       type: loki
       url: http://loki.monitoring:3100
       access: proxy
 prometheus:
   prometheusSpec:
-    retention: 2d
+    retention: 30d       # la disponibilité se calcule sur 30 jours
+    retentionSize: 2GB
+    storageSpec:         # volume persistant : les 30 jours survivent à un redémarrage du pod
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests: { storage: 3Gi }
     resources:
       requests: { cpu: 100m, memory: 400Mi }
 alertmanager:
