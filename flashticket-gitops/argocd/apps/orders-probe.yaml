@@ -1,0 +1,25 @@
+# Dossier apps/orders-probe : la sonde synthétique.
+# Vague 1 : après l'observabilité, qui apporte la CRD ServiceMonitor.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: orders-probe
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: http://gitea.gitea.svc:3000/flashticket/flashticket-gitops.git
+    targetRevision: main
+    path: apps/orders-probe
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flashticket
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

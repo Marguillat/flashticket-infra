@@ -1,0 +1,29 @@
+# Chart Helm kube-prometheus-stack 65.5.1, valeurs lues dans ce dépôt (values/kube-prometheus-stack.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    # Argo CD 2.12 ne connaît pas status.terminatingReplicas (Kubernetes 1.33+) :
+    # son diff local échoue en Server-Side Apply ; l'API calcule l'écart à sa place.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 65.5.1
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles: [$values/values/kube-prometheus-stack.yaml]
+    - repoURL: http://gitea.gitea.svc:3000/flashticket/flashticket-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
