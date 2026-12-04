@@ -10,3 +10,5 @@ tls.key
 node_modules/
 functions/create-order/dist/
 *.zip
+*.tfplan
+backups/

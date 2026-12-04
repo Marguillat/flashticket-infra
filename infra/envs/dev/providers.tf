@@ -25,6 +25,7 @@ provider "aws" {
     lambda   = var.localstack_endpoint
     iam      = var.localstack_endpoint
     ec2      = var.localstack_endpoint
+    logs     = var.localstack_endpoint
     sts      = var.localstack_endpoint
   }
 

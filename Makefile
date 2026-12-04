@@ -24,4 +24,7 @@ gitea:   ## serveur Git dans le cluster (dépôt flashticket-gitops)
 	kubectl apply -f k3d/gitea.yaml
 	kubectl -n gitea rollout status deploy/gitea --timeout=300s
 
-.PHONY: image cluster dns argocd gitea
+smoke:   ## vérifie une commande de bout en bout après reconstruction ou restauration
+	./scripts/smoke.sh
+
+.PHONY: image cluster dns argocd gitea smoke

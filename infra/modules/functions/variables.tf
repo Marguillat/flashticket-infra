@@ -35,6 +35,12 @@ variable "create_order_zip_path" {
   type        = string
 }
 
+variable "create_order_memory_size" {
+  description = "Mémoire allouée à create-order (Mo), sélectionnée à partir des mesures du TD4"
+  type        = number
+  default     = 512
+}
+
 variable "create_order_url_auth_type" {
   description = "Authentification de l'URL de fonction (NONE ou AWS_IAM)"
   type        = string
@@ -57,11 +63,23 @@ variable "process_order_zip_path" {
   type        = string
 }
 
+variable "process_order_memory_size" {
+  description = "Mémoire allouée à process-order (Mo), sélectionnée à partir des mesures du TD4"
+  type        = number
+  default     = 512
+}
+
 # ---------- Commun ----------
 variable "lambda_timeout" {
   description = "Timeout des fonctions (s)"
   type        = number
   default     = 10
+}
+
+variable "log_retention_days" {
+  description = "Rétention CloudWatch des journaux des fonctions (jours)"
+  type        = number
+  default     = 7
 }
 
 variable "batch_size" {

@@ -8,6 +8,7 @@ resource "aws_lambda_function" "create_order" {
   role             = aws_iam_role.create_order.arn
   filename         = var.create_order_zip_path
   source_code_hash = filebase64sha256(var.create_order_zip_path)
+  memory_size      = var.create_order_memory_size
   timeout          = var.lambda_timeout
 
   environment {
@@ -15,6 +16,13 @@ resource "aws_lambda_function" "create_order" {
       QUEUE_URL = var.orders_queue_url
     }
   }
+
+  depends_on = [aws_cloudwatch_log_group.create_order]
+}
+
+resource "aws_cloudwatch_log_group" "create_order" {
+  name              = "/aws/lambda/${var.prefix}-create-order"
+  retention_in_days = var.log_retention_days
 }
 
 resource "aws_lambda_function_url" "create_order" {
@@ -29,6 +37,7 @@ resource "aws_lambda_function" "process_order" {
   role             = aws_iam_role.process_order.arn
   filename         = var.process_order_zip_path
   source_code_hash = filebase64sha256(var.process_order_zip_path)
+  memory_size      = var.process_order_memory_size
   timeout          = var.lambda_timeout
 
   environment {
@@ -38,6 +47,13 @@ resource "aws_lambda_function" "process_order" {
       STREAM_NAME       = var.sales_stream_name
     }
   }
+
+  depends_on = [aws_cloudwatch_log_group.process_order]
+}
+
+resource "aws_cloudwatch_log_group" "process_order" {
+  name              = "/aws/lambda/${var.prefix}-process-order"
+  retention_in_days = var.log_retention_days
 }
 
 resource "aws_lambda_event_source_mapping" "orders_to_process_order" {
