@@ -1,0 +1,19 @@
+# App of apps : la seule ressource appliquée à la main (kubectl apply -f argocd/root.yaml).
+# Elle lit argocd/apps/ et crée une Application par dossier de apps/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: http://gitea.gitea.svc:3000/flashticket/flashticket-gitops.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

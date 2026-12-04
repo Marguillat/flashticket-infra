@@ -1,0 +1,21 @@
+# Dossier apps/observability : charts Helm (Prometheus, Grafana, Loki, OTel), règles et tableaux.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: http://gitea.gitea.svc:3000/flashticket/flashticket-gitops.git
+    targetRevision: main
+    path: apps/observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

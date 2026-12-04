@@ -1,0 +1,39 @@
+# Valeurs de départ : Prometheus + Alertmanager + Grafana (chart prometheus-community/kube-prometheus-stack).
+grafana:
+  adminPassword: flashticket-td3
+  additionalDataSources:
+    - name: Loki
+      uid: loki          # identifiant fixe : le tableau de bord le référence
+      type: loki
+      url: http://loki.monitoring:3100
+      access: proxy
+prometheus:
+  prometheusSpec:
+    retention: 30d       # la disponibilité se calcule sur 30 jours
+    retentionSize: 2GB
+    storageSpec:         # volume persistant : les 30 jours survivent à un redémarrage du pod
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests: { storage: 3Gi }
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 50Mi }
+
+# --- Ajouts pour Argo CD sur k3d (poste à 4 CPU / 4 Go) ---
+# Les webhooks d'admission régénèrent leur certificat (caBundle) à chaque rendu :
+# Argo CD voit un écart permanent et selfHeal resynchronise en boucle.
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+# k3s n'expose pas ces composants : cibles toujours en échec, charge inutile.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }

@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: orders-probe
+  namespace: flashticket
+  annotations:
+    # la CRD arrive avec kube-prometheus-stack : ne pas bloquer le premier sync
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels: { app: orders-probe }
+  endpoints:
+    - { port: metrics, interval: 15s }
