@@ -11,24 +11,24 @@
 
 ### Comparaison mensuelle partielle
 
-| Poste | Toujours allumée | FlashTicket avant | FlashTicket après estimé | Hypothèse / levier |
-|---|---:|---:|---:|---|
-| Calcul et requêtes Lambda | — | 0,07479 € | 0,06288 € | Mémoire effective Terraform 128 → 512 Mo ; tarifs bruts, durées mesurées |
-| DynamoDB (150 k écritures, 50 k lectures, 1 Go-mois) | — | 0,36200 € | 0,36200 € | Prix catalogue vérifiés ; pas de changement de capacité ni de rétention |
-| Kinesis (720 heures-shard, 50 k unités PUT) | — | 12,96085 € | 12,96085 € | 1 shard reste actif ; Kinesis provisionné ne s'éteint pas avec le trafic |
-| SQS, journaux ingérés, sortie réseau | À relever | À relever | À relever | Prix régionaux / free tier à confirmer dans AWS Pricing Calculator |
-| Serveurs applicatifs, répartiteur, base relationnelle, stockage | À relever | — | — | Le CSV ne spécifie pas les SKU ; choisir des modèles équivalents 4 vCPU/8 Go, RDS et stockage, puis noter le relevé |
-| `ticketpdf` et environnement de dev | Même hypothèse à chiffrer | À relever | À relever | 2 vCPU/4 Go, 720 h ; dev : 720 h avant puis planification à définir |
-| **Total comparable** | **À compléter** | **À compléter** | **À compléter** | Ne pas extrapoler à partir des seuls postes déjà tarifés |
+| Poste                                                           |          Toujours allumée | FlashTicket avant | FlashTicket après estimé | Hypothèse / levier                                                                                                  |
+| --------------------------------------------------------------- | ------------------------: | ----------------: | -----------------------: | ------------------------------------------------------------------------------------------------------------------- |
+| Calcul et requêtes Lambda                                       |                         — |         0,07479 € |                0,06288 € | Mémoire effective Terraform 128 → 512 Mo ; tarifs bruts, durées mesurées                                            |
+| DynamoDB (150 k écritures, 50 k lectures, 1 Go-mois)            |                         — |         0,36200 € |                0,36200 € | Prix catalogue vérifiés ; pas de changement de capacité ni de rétention                                             |
+| Kinesis (720 heures-shard, 50 k unités PUT)                     |                         — |        12,96085 € |               12,96085 € | 1 shard reste actif ; Kinesis provisionné ne s'éteint pas avec le trafic                                            |
+| SQS, journaux ingérés, sortie réseau                            |                 À relever |         À relever |                À relever | Prix régionaux / free tier à confirmer dans AWS Pricing Calculator                                                  |
+| Serveurs applicatifs, répartiteur, base relationnelle, stockage |                 À relever |                 — |                        — | Le CSV ne spécifie pas les SKU ; choisir des modèles équivalents 4 vCPU/8 Go, RDS et stockage, puis noter le relevé |
+| `ticketpdf` et environnement de dev                             | Même hypothèse à chiffrer |         À relever |                À relever | 2 vCPU/4 Go, 720 h ; dev : 720 h avant puis planification à définir                                                 |
+| **Total comparable**                                            |           **À compléter** |   **À compléter** |          **À compléter** | Ne pas extrapoler à partir des seuls postes déjà tarifés                                                            |
 
 Le calcul Lambda du relevé :
 
-| Fonction | Mémoire | Durée facturée moyenne | Go-s/mois | Coût brut estimé/mois |
-|---|---:|---:|---:|---:|
-| create-order | 128 Mo | 508,05 ms | 3 175,313 | 0,06210 € |
-| create-order | 512 Mo | 104,83 ms | 2 620,750 | 0,05298 € |
-| process-order | 128 Mo | 1 138,67 ms | 711,669 | 0,01269 € |
-| process-order | 512 Mo | 216,89 ms | 542,225 | 0,00991 € |
+| Fonction      | Mémoire | Durée facturée moyenne | Go-s/mois | Coût brut estimé/mois |
+| ------------- | ------: | ---------------------: | --------: | --------------------: |
+| create-order  |  128 Mo |              508,05 ms | 3 175,313 |             0,06210 € |
+| create-order  |  512 Mo |              104,83 ms | 2 620,750 |             0,05298 € |
+| process-order |  128 Mo |            1 138,67 ms |   711,669 |             0,01269 € |
+| process-order |  512 Mo |              216,89 ms |   542,225 |             0,00991 € |
 
 La configuration Terraform initiale omettait `memory_size` (valeur AWS par défaut : 128 Mo). Les données montrent que 512 Mo coûtent moins cher sur le mois type que 128 Mo et réduisent nettement la durée moyenne des deux fonctions. Les valeurs 512 Mo sont maintenant explicites dans Terraform.
 
@@ -46,11 +46,11 @@ Plan opératoire : [`dr/PLAN.md`](dr/PLAN.md). Préparation de l'export avant T0
 
 `chronologie.csv` et les sorties de commandes ne sont pas encore produites : le game day doit être joué avec le formateur.
 
-| Mesure | Objectif | Mesuré |
-|---|---:|---:|
-| MTTD | À réduire | À mesurer |
-| RTO (T0 → `make smoke` vert) | ≤ 30 min | À mesurer |
-| RPO (`T0 - dernière commande pré-T0 restaurée`) | ≤ 5 min | À mesurer |
+| Mesure                                          |  Objectif |    Mesuré |
+| ----------------------------------------------- | --------: | --------: |
+| MTTD                                            | À réduire | À mesurer |
+| RTO (T0 → `make smoke` vert)                    |  ≤ 30 min | À mesurer |
+| RPO (`T0 - dernière commande pré-T0 restaurée`) |   ≤ 5 min | À mesurer |
 
 ### Trois améliorations à évaluer après l'exercice
 
@@ -60,21 +60,19 @@ Plan opératoire : [`dr/PLAN.md`](dr/PLAN.md). Préparation de l'export avant T0
 
 ## 4. Leviers appliqués — partie C
 
-| Levier | Ressource Terraform | Avant | Après appliqué | Commit |
-|---|---|---:|---:|---|
-| Right-sizing mémoire | `aws_lambda_function.create_order` et `process_order` | Défaut implicite 128 Mo | 512 Mo | À renseigner après commit |
-| Rétention CloudWatch | `aws_cloudwatch_log_group` des deux fonctions | Pas de rétention gérée (conservation indéfinie) | 7 jours | À renseigner après commit |
+| Levier               | Ressource Terraform                                   |                                           Avant | Après appliqué | Commit                    |
+| -------------------- | ----------------------------------------------------- | ----------------------------------------------: | -------------: | ------------------------- |
+| Right-sizing mémoire | `aws_lambda_function.create_order` et `process_order` |                         Défaut implicite 128 Mo |         512 Mo | À renseigner après commit |
+| Rétention CloudWatch | `aws_cloudwatch_log_group` des deux fonctions         | Pas de rétention gérée (conservation indéfinie) |        7 jours | À renseigner après commit |
 
 Le contrôle `scripts/verif-leviers.sh avant` puis `scripts/verif-leviers.sh apres-leviers` doit être exécuté avec `URL` et `AWS_ENDPOINT_URL` configurés. Les fichiers `mesures/verif-avant.txt` et `mesures/verif-apres-leviers.txt` seront générés par ces exécutions.
 
-| SLO du jour 3 | Avant leviers | Après leviers |
-|---|---|---|
-| Latence p95 < 500 ms | À mesurer | À mesurer |
-| Erreurs < 0,1 % | À mesurer | À mesurer |
-| File vidée en moins de 60 s | À mesurer | À mesurer |
-| `make smoke` | À exécuter | À exécuter |
-
-Levier ajusté ou annulé et raison : à renseigner selon les résultats. En cas d'échec d'un SLO, ne pas présenter le levier comme validé.
+| SLO du jour 3               | Avant leviers | Après leviers |
+| --------------------------- | ------------- | ------------- |
+| Latence p95 < 500 ms        | À mesurer     | À mesurer     |
+| Erreurs < 0,1 %             | À mesurer     | À mesurer     |
+| File vidée en moins de 60 s | À mesurer     | À mesurer     |
+| `make smoke`                | À exécuter    | À exécuter    |
 
 ## 5. Coûts après application
 
@@ -82,11 +80,11 @@ Sur les seules fonctions, l'estimation brute passe de **0,07479 € à 0,06288 �
 
 La rétention des journaux passe de non gérée à 7 jours. Avec 5 Go ingérés uniformément par mois et une rétention de 90 jours supposée avant, le stockage moyen estimé passe d'environ 15 à 1,17 Go-mois ; le coût d'ingestion ne baisse pas. Chiffrer les euros avec le tarif CloudWatch régional relevé le jour de la remise.
 
-| Poste | Avant | Après appliqué | Estimation partie A | Écart expliqué |
-|---|---:|---:|---:|---|
-| Lambda create-order + process-order | 0,07479 € | 0,06288 € | 0,06288 € à 512 Mo | Durées issues du CSV de mesures ; prix hors free tier |
-| Stockage journaux | 15 Go-mois estimés | 1,17 Go-mois estimés | 1,17 Go-mois | Hypothèse de 5 Go/mois ingérés uniformément et rétention avant de 90 j |
-| Autres postes | À chiffrer | À chiffrer | À chiffrer | Relever les prix manquants et comparer le même volume |
+| Poste                               |              Avant |       Après appliqué | Estimation partie A | Écart expliqué                                                         |
+| ----------------------------------- | -----------------: | -------------------: | ------------------: | ---------------------------------------------------------------------- |
+| Lambda create-order + process-order |          0,07479 € |            0,06288 € |  0,06288 € à 512 Mo | Durées issues du CSV de mesures ; prix hors free tier                  |
+| Stockage journaux                   | 15 Go-mois estimés | 1,17 Go-mois estimés |        1,17 Go-mois | Hypothèse de 5 Go/mois ingérés uniformément et rétention avant de 90 j |
+| Autres postes                       |         À chiffrer |           À chiffrer |          À chiffrer | Relever les prix manquants et comparer le même volume                  |
 
 ## 6. Arbitrages
 
@@ -94,9 +92,3 @@ La rétention des journaux passe de non gérée à 7 jours. Avec 5 Go ingérés 
 - Journaux : 7 jours réduit le stockage, mais ne réduit ni le volume ingéré ni la durée utile pour une enquête tardive ; exporter les événements requis par les obligations d'audit avant toute réduction supplémentaire.
 - Flux Kinesis : garder le shard provisionné simplifie le traitement du pic, mais coûte même à trafic nul. L'échelle à zéro n'est pas appliquée car elle impose un changement de mode et un nouveau test des SLO.
 - TTL sur `orders` non retenu : la suppression automatique de commandes peut nuire aux audits et litiges.
-- Ajustements après mesures k6 et smoke : à compléter après exécution.
-
-## 7. Retour de fin de module
-
-- La décision d'architecture que nous prendrions différemment : à compléter.
-- La compétence du module que nous jugeons la moins acquise : à compléter.
